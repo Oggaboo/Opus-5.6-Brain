@@ -2,5 +2,8 @@
 
 Newest first. One dated line each: what was learned or decided, and why.
 
+- 2026-12-25: Cloud containers block WebSockets, so `edge-tts` can't run there. Kokoro (Apache-2.0, ONNX from Hugging Face) works offline and gives word timings; keep espeak-ng's data on a short path or it reports "not installed".
+- 2026-12-25: `yt-dlp` flat extraction returned no view counts for channel Shorts tabs. Parse them from the page's `ytInitialData` instead, and never trust a table of zeros.
+- 2026-12-25: Before picking a video topic, search it. The obvious ideas already had ten-plus near-identical uploads with tiny view counts; computing something original is harder to copy.
 - 2026-12-23: Repo set up as a testing ground.
 - 2026-12-23: Added `SHORTS_EDITING.md`. Lesson: when asked to look at work, review and take notes; do not start making things until asked.
