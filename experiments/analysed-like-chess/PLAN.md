@@ -1,7 +1,7 @@
 # Analysed like chess: starting plan
 
 Short vertical videos that treat a two-person argument from a film as a chess game: each line is a
-move, graded brilliant to blunder, with an eval bar. Written 2026-12-25. Status: plan only, nothing made or posted.
+move, graded brilliant to blunder, with an eval bar. Written 2026-12-25. Status: one private test made (see Test 1), nothing posted.
 
 ## The test
 Can this format hold viewers using footage we are allowed to use? Six videos, then decide.
@@ -64,6 +64,19 @@ Fix or watch:
 
 The skill's files are **not in this repo**: it is public and the zip has no licence for its code.
 Attach the zip again in a new session, or keep it in a private repo.
+
+## Test 1: a film chase scene (2026-12-25)
+75s, 8 moves, about 95 words, temporary AI voice. A technical test only: modern studio footage, so not one to post by default.
+
+What we learned:
+- **Action scenes can work** if the script finds one hidden idea. Here: the "loser" was only ever the decoy.
+- **Frame every shot by hand.** Wide film cropped to vertical loses heads if the crop stays in the centre.
+- **Ask for 1080p or better.** 960x540 with black bars had to be enlarged about 2x and looks soft.
+- **Use a 4:3 picture window**, not the skill's near-square one. It keeps more of the shot and leaves room for app buttons.
+- **Don't show the final explanation in the opening.** Show the result, hide the reason.
+- **Reuse a line that turns ironic** as the ending ("You're not a match for him").
+- Reaction shots can come from elsewhere in the scene, which avoids frozen frames.
+- Keep badges off faces, and check the finished video every half second.
 
 ## Sources
 - YouTube monetisation policy: https://support.google.com/youtube/answer/1311392
