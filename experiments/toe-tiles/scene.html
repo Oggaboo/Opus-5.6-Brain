@@ -1,0 +1,138 @@
+<!doctype html><meta charset=utf-8>
+<style>
+@font-face{font-family:Dela;src:url(fonts/dela.woff2)}
+@font-face{font-family:Arch;src:url(fonts/archivo.woff2);font-weight:800}
+body{margin:0;background:#222}canvas{display:block;height:100vh}
+</style><canvas id=c width=1080 height=1920></canvas>
+<script>
+// Deterministic: draw(t) depends only on t, so any frame can be rendered in any order.
+const c=document.getElementById('c'),x=c.getContext('2d');
+const INK='#15122B',PAPER='#FFFCF2',COL={L:'#2F50FF',R:'#FF3B2F'},SKIN='#F0A878',SHADE='#D9824F',LIGHT='#FBC9A0';
+const BG=['#FFC928','#FFC928','#35D09B','#B79BFF','#15122B'];
+const X0=120,LW=210,TOP=440,HIT=1200,PX=225;            // board left, lane width, board top, hit line, px per beat
+let S,B;
+const cl=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),ss=v=>(v=cl(v),v*v*(3-2*v));
+const back=v=>{v=cl(v);const q=v-1;return 1+2.7*q*q*q+1.7*q*q};
+const rnd=n=>{const s=Math.sin(n*127.1+11.7)*43758.5453;return s-Math.floor(s)};
+const foot=t=>t.lane.toUpperCase(),big=t=>t.lane==='l'||t.lane==='r';
+function rr(X,Y,w,h,r){x.beginPath();x.roundRect(X,Y,w,h,Math.min(r,w/2,Math.max(0,h/2)))}
+function text(s,X,Y,size,col,o={}){x.font=`${o.w||400} ${size}px ${o.f||'Dela'}`;x.textAlign=o.a||'center';x.textBaseline='middle';
+  if(o.sw){x.lineJoin='round';x.lineWidth=o.sw;x.strokeStyle=o.sc||INK;x.strokeText(s,X,Y)}x.fillStyle=col;x.fillText(s,X,Y)}
+const laneX=t=>t.lane==='L'?[X0,2]:t.lane==='R'?[X0+2*LW,2]:t.lane==='l'?[X0+LW,1]:[X0+2*LW,1];
+
+// 0 = relaxed, 1 = fully curled, negative = lifting in anticipation
+function curlAt(b,which,bigToe){let v=0;
+  for(const o of S.tiles){if(foot(o)!==which||(big(o)&&!bigToe))continue;
+    const d=b-o.b,hold=o.d||.1;
+    if(d<-.42||d>hold+.45)continue;
+    let k=d<-.16?-.16*Math.sin(Math.PI*cl((d+.42)/.26)):d<0?ss((d+.16)/.16):d<hold?1:1-back((d-hold)/.45);
+    if(o.d&&d>0&&d<hold)k=1+.05*Math.sin(d*26);
+    if(Math.abs(k)>Math.abs(v))v=k}
+  return v}
+
+// Right foot in local coords: big toe at the inner edge (x=0), little toe outside. Left foot is mirrored.
+const TOES=[[104,0,74,250],[232,-6,45,205],[298,18,41,185],[354,52,38,160],[402,98,34,130]]; // cx, tip dy, radius, length
+function capsule(cx,y0,y1,r0,r1){x.beginPath();x.arc(cx,y0+r0,r0,Math.PI,0);x.lineTo(cx+r1,y1);x.lineTo(cx-r1,y1);x.closePath()}
+function sole(dy,sq){x.beginPath();x.moveTo(26,HIT+205+dy);
+  x.bezierCurveTo(60,HIT+150+dy,170,HIT+135+dy,240,HIT+138+dy);x.bezierCurveTo(330,HIT+145+dy,410,HIT+175+dy,440+sq,HIT+240+dy);
+  x.bezierCurveTo(462+sq,HIT+340,400,HIT+470,368,HIT+590);x.lineTo(362,1960);x.lineTo(92,1960);
+  x.bezierCurveTo(104,HIT+560,86,HIT+450,42-sq,HIT+350);x.bezierCurveTo(8-sq,HIT+290,8,HIT+240+dy,26,HIT+205+dy);x.closePath()}
+function drawFoot(which,b,idle){const f=which==='L',s=curlAt(b,which,false),g=curlAt(b,which,true);
+  x.save();x.translate(X0+2*LW,0);if(f)x.scale(-1,1);x.lineJoin='round';
+  const dy=Math.max(0,s)*12,sq=Math.max(0,s)*7;
+  // drop shadow on the board
+  x.save();x.globalAlpha=.16;x.fillStyle=INK;x.translate(f?-14:14,16);sole(dy,sq);x.fill();
+  TOES.forEach(([cx,d,r,l],i)=>{const k=i?s:g;capsule(cx,HIT+8+d+l*.4*k,HIT+260,r,r);x.fill()});x.restore();
+  sole(dy,sq);x.lineWidth=18;x.strokeStyle=INK;x.stroke();
+  for(let i=4;i>=0;i--){let[cx,d,r,l]=TOES[i];let k=(i?s:g)+(idle?.05*Math.sin(b*Math.PI/2+i*.7):0);
+    const p=Math.max(0,k),tip=HIT+8+d+l*.4*k,R=r*(1+.1*p),R1=r*(.86+.06*p);
+    capsule(cx,tip,HIT+260,R,R1);x.lineWidth=18;x.strokeStyle=INK;x.stroke();x.fillStyle=SKIN;x.fill();
+    x.save();x.clip();
+    x.fillStyle=SHADE;x.globalAlpha=.55;x.fillRect(cx+R*.52,tip,R,l+120);           // side shade
+    if(p>.02){x.globalAlpha=.75*p;x.beginPath();x.ellipse(cx,tip,R*1.15,R*.62,0,0,7);x.fill()}  // tip rolls under
+    x.globalAlpha=1;x.restore();
+    // knuckle: soft highlight that pops up as the toe bends
+    x.fillStyle=LIGHT;x.globalAlpha=.35+.65*p;x.beginPath();x.ellipse(cx-R*.12,tip+R*(1.5+.1*p),R*(.42+.2*p),R*(.2+.22*p),0,0,7);x.fill();x.globalAlpha=1;
+    if(p>.05){x.strokeStyle=SHADE;x.lineWidth=5;x.lineCap='round';x.globalAlpha=p;for(const q of[2.15,2.45]){x.beginPath();x.arc(cx,tip+R*(q-.6),R*.62,.6,Math.PI-.6);x.stroke()}x.globalAlpha=1}
+    // painted nail, foreshortens and rolls out of sight
+    const nh=R*.6*(1-.92*p),ny=tip+R*.78*(1-p)+R*.1*p;
+    if(p<.8){x.save();capsule(cx,tip,HIT+260,R,R1);x.clip();x.fillStyle=COL[which];x.strokeStyle=INK;x.lineWidth=6*(1-p*.6);x.beginPath();x.ellipse(cx,ny,R*.55,Math.max(2,nh),0,0,7);x.fill();x.stroke();x.restore()}
+    if(p<.6){x.fillStyle='#fff';x.globalAlpha=.7*(1-p/.6);x.beginPath();x.ellipse(cx-R*.2,ny-nh*.3,R*.13,nh*.3,.4,0,7);x.fill();x.globalAlpha=1}
+  }
+  sole(dy,sq);x.fillStyle=SKIN;x.fill();
+  x.save();x.clip();x.fillStyle=SHADE;x.globalAlpha=.5;x.beginPath();x.moveTo(470,HIT+150);x.bezierCurveTo(400,HIT+330,330,HIT+500,318,1960);x.lineTo(500,1960);x.closePath();x.fill();
+  x.globalAlpha=.5;x.lineWidth=7;x.lineCap='round';x.strokeStyle=SHADE;                 // tendons, stronger when curled
+  TOES.forEach(([cx],i)=>{const k=Math.max(0,i?s:g);x.globalAlpha=.25+.5*k;x.beginPath();x.moveTo(cx*.92+14,HIT+215+dy);x.lineTo(cx*.62+88,HIT+330+dy);x.stroke()});x.restore();
+  // pyjama cuff
+  x.save();x.beginPath();x.moveTo(62,1960);x.lineTo(70,1768);x.quadraticCurveTo(230,1800,398,1768);x.lineTo(410,1960);x.closePath();x.fillStyle=PAPER;x.fill();x.lineWidth=9;x.strokeStyle=INK;x.stroke();x.clip();
+  x.fillStyle=COL[which];for(let i=0;i<6;i++)x.fillRect(82+i*62,1740,26,240);x.lineWidth=9;x.beginPath();x.moveTo(66,1822);x.quadraticCurveTo(230,1854,404,1822);x.stroke();x.restore();
+  x.restore()}
+
+function tileBody(t,b,o){const[lx,n]=laneX(t),pad=9,w=n*LW-pad*2,h=t.d?t.d*PX:104;
+  const bot=HIT-(t.b-b)*PX;if(b>t.b+(t.d||0))return;           // consumed
+  const y=bot-h;if(y>HIT||bot<TOP)return;
+  const col=COL[foot(t)],X=lx+pad;
+  x.save();x.beginPath();x.rect(X0,TOP,4*LW,HIT+14-TOP);x.clip();
+  rr(X,y,w,h,18);x.fillStyle=INK;x.fill();                      // black tile, coloured inside
+  rr(X+8,y+8,w-16,h-22,12);x.fillStyle=col;x.fill();
+  x.fillStyle='rgba(255,255,255,.28)';rr(X+18,y+16,w-36,9,5);x.fill();
+  const lab=t.d?'HOLD':big(t)?'BIG':foot(t)==='L'?'LEFT':'RIGHT';
+  const ly=t.d?Math.min(bot-52,HIT-52):y+h/2-1;
+  if(!t.d||bot-h<HIT-100)text(lab,X+w/2,ly,big(t)?46:54,'#fff');
+  if(t.d&&b>t.b){x.globalAlpha=.35+.25*Math.sin(b*40);x.fillStyle='#fff';x.fillRect(X+8,HIT-26,w-16,40);x.globalAlpha=1}
+  x.restore()}
+
+function flash(t,b){const d=(b-t.b)*B;if(d<0||d>.16)return;const[lx,n]=laneX(t),w=n*LW,col=COL[foot(t)],f=1-d/.16;
+  if(f>0){x.save();x.globalAlpha=f*.55;const g=x.createLinearGradient(0,TOP,0,HIT);g.addColorStop(0,col+'00');g.addColorStop(1,col);x.fillStyle=g;x.fillRect(lx,TOP,w,HIT-TOP);x.restore()}}
+
+function burst(t,b,i){const d=(b-t.b)*B;if(d<0||d>.6)return;const[lx,n]=laneX(t),w=n*LW,cx=lx+w/2,col=COL[foot(t)];
+  const m=big(t)?9:14;for(let k=0;k<m;k++){const s=i*31+k,a=-Math.PI*(.12+.76*rnd(s)),v=520+700*rnd(s+.3),px=cx+(rnd(s+.7)-.5)*w*.8+Math.cos(a)*v*d,py=HIT-10+Math.sin(a)*v*d+1500*d*d,z=(16+24*rnd(s+.9))*(1-d/.6);
+    x.save();x.translate(px,py);x.rotate(rnd(s+.1)*6+d*9*(rnd(s+.2)-.5)*2);x.fillStyle=INK;x.fillRect(-z/2-5,-z/2-5,z+10,z+10);x.fillStyle=k%4?col:'#fff';x.fillRect(-z/2,-z/2,z,z);x.restore()}}
+
+function sparks(t,b,i){if(!t.d||b<t.b||b>t.b+t.d)return;const[lx,n]=laneX(t),q=(b-t.b)*B*14,col=COL[foot(t)];
+  for(let k=0;k<7;k++){const e=q-k;if(e<0)break;const id=Math.floor(q)-k,life=(q-Math.floor(q)+k)/7,s=i*77+id,px=lx+n*LW*rnd(s),z=26*(1-life);
+    x.fillStyle=INK;x.fillRect(px-z/2-4,HIT-20-life*170-z/2-4,z+8,z+8);x.fillStyle=id%2?col:'#fff';x.fillRect(px-z/2,HIT-20-life*170-z/2,z,z)}}
+
+const HEAD=[null,['LEFT. RIGHT.','curl your toes when it lands'],['BOTH FEET.','curl them together'],['NOW HOLD.','keep them curled'],['BIG TOES ONLY.','the other eight stay still']];
+function header(lv,b,start){const ink=lv===4?PAPER:INK,e=(b-start),dy=(1-back(e/.55))*50,a=cl(e/.2);
+  x.save();x.globalAlpha=a;x.translate(0,dy);
+  if(lv===0){text('USE YOUR TOES',540,242,88,ink);text('for this rhythm game',540,346,58,ink,{f:'Arch',w:800})}
+  else{const[h,s]=HEAD[lv];const end=lv===4&&b>66;
+    if(end){text('WHICH LEVEL',540,212,92,ink);text('BROKE YOU?',540,322,92,'#FFC928')}
+    else{text(h,540,262,lv===4?84:100,ink);text(s,540,362,50,ink,{f:'Arch',w:800});
+      for(let i=1;i<5;i++){x.beginPath();x.arc(540+(i-2.5)*46,172,13,0,7);x.lineWidth=6;x.strokeStyle=ink;x.stroke();if(i<=lv){x.fillStyle=ink;x.fill()}}}}
+  x.restore()}
+
+function draw(t){const N=S.beats,b=((t/B)%N+N)%N;
+  let li=0;S.levels.forEach((l,i)=>{if(b>=l.b)li=i});const L=S.levels[li],lv=L.n,prev=li?S.levels[li-1].n:0;
+  // background floods outward from the feet
+  const w=(b-L.b)/1.1;x.fillStyle=BG[prev];x.fillRect(0,0,1080,1920);
+  if(li){x.fillStyle=BG[lv];x.beginPath();x.arc(540,HIT,ss(w)*1500,0,7);x.fill()}else{x.fillStyle=BG[lv];x.fillRect(0,0,1080,1920)}
+  // board
+  const lit=lv===4;x.fillStyle=INK;rr(X0-14+10,TOP-14+14,4*LW+28,1700,30);x.fill();
+  rr(X0-14,TOP-14,4*LW+28,1700,30);x.fillStyle=lit?PAPER:INK;x.fill();
+  x.save();rr(X0,TOP,4*LW,1700,18);x.clip();x.fillStyle=PAPER;x.fillRect(X0,TOP,4*LW,1700);
+  const k4=lv===4?ss((b-L.b)/.6):(prev===4&&li)?1-ss((b-L.b)/.6):0;
+  if(k4>0){x.globalAlpha=k4;for(const X of[X0,X0+3*LW]){x.save();x.beginPath();x.rect(X,TOP,LW,1700);x.clip();x.fillStyle='#DDD6C8';x.fillRect(X,TOP,LW,1700);x.strokeStyle='#CBC2B1';x.lineWidth=20;for(let y=-300;y<1700;y+=64){x.beginPath();x.moveTo(X-10,TOP+y+230);x.lineTo(X+LW+10,TOP+y);x.stroke()}x.restore()}x.globalAlpha=1}
+  // beat lines scroll with the tiles
+  for(let q=Math.ceil(b);q<b+5;q++){const y=HIT-(q-b)*PX;x.fillStyle=q%4?'#EFE8D8':'#D8CFBC';x.fillRect(X0,y-3,4*LW,q%4?4:8)}
+  x.fillStyle='#E4DCCA';x.fillRect(X0+LW-2,TOP,4,1700);x.fillRect(X0+3*LW-2,TOP,4,1700);x.fillStyle=INK;x.fillRect(X0+2*LW-4,TOP,8,1700);
+  x.restore();
+  const tl=S.tiles;
+  // combo, ghosted behind the tiles
+  let combo=0,last=-9;if(b<70)for(const o of tl)if(o.b<=b){combo++;last=o.b}
+  if(combo>2){const p=1+.16*Math.exp(-(b-last)*7);x.save();x.translate(540,720);x.scale(p,p);x.globalAlpha=.13;text(combo,0,0,330,INK);x.restore()}
+  // hit line
+  x.fillStyle=INK;x.fillRect(X0,HIT-5,4*LW,10);
+  const vis=[...tl,...tl.filter(o=>o.b<6).map(o=>({...o,b:o.b+N}))];  // next loop's tiles, so the end joins the start
+  // connector between simultaneous tiles
+  vis.forEach((o,i)=>{const n=vis[i+1];if(n&&n.b===o.b&&b<o.b){const y=HIT-(o.b-b)*PX-54;if(y>TOP+20){x.fillStyle=INK;x.fillRect(X0+2*LW-40,y-16,80,32)}}});
+  tl.forEach(o=>flash(o,b));vis.forEach(o=>tileBody(o,b));
+  drawFoot('L',b,true);drawFoot('R',b,true);
+  tl.forEach((o,i)=>{sparks(o,b,i);burst(o,b,i)});
+  // header
+  if(b>66&&b<70)header(4,b,66);else header(lv,b,li?L.b+.15:-9);
+}
+async function init(song){S=song;B=60/S.bpm;await Promise.all([document.fonts.load('80px Dela'),document.fonts.load('800 40px Arch')]);return S.beats*B}
+if(location.hash!=='#render')fetch('song.json').then(r=>r.json()).then(init).then(()=>{const a=()=>{draw(performance.now()/1000);requestAnimationFrame(a)};a()});
+</script>
