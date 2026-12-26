@@ -1,0 +1,153 @@
+<!doctype html><meta charset=utf-8>
+<style>
+@font-face{font-family:Dela;src:url(fonts/dela.woff2)}
+@font-face{font-family:Arch;src:url(fonts/archivo.woff2);font-weight:800}
+body{margin:0;background:#222}canvas{display:block;height:100vh}
+</style><canvas id=c width=1080 height=1920></canvas>
+<script>
+// Deterministic: draw(t) depends only on t, so any frame can be rendered in any order.
+const c=document.getElementById('c'),x=c.getContext('2d');
+const INK='#15122B',PAPER='#FFFCF2',COL={L:'#2F50FF',R:'#FF3B2F',X:'#15122B'},SKIN='#BC7C53',SHADE='#8F5535',LIGHT='#DDA27A',HAIR='#F6F0E4',HAIR2='#CFC3AE',PINK='#FF6F9F',HAT='#7450E0',HAT2='#5533B8';
+const BG=['#53C7FA','#53C7FA','#FFA3CF','#8FE388','#15122B'];
+const X0=120,LW=210,TOP=440,HIT=1240,PX=225;            // board left, lane width, board top, hit line, px per beat
+let S,B;
+const cl=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),ss=v=>(v=cl(v),v*v*(3-2*v));
+const back=v=>{v=cl(v);const q=v-1;return 1+2.7*q*q*q+1.7*q*q};
+const rnd=n=>{const s=Math.sin(n*127.1+11.7)*43758.5453;return s-Math.floor(s)};
+const foot=t=>t.lane.toUpperCase(),big=t=>t.lane==='l'||t.lane==='r';
+function rr(X,Y,w,h,r){x.beginPath();x.roundRect(X,Y,w,h,Math.min(r,w/2,Math.max(0,h/2)))}
+function text(s,X,Y,size,col,o={}){x.font=`${o.w||400} ${size}px ${o.f||'Dela'}`;x.textAlign=o.a||'center';x.textBaseline='middle';
+  if(o.sw){x.lineJoin='round';x.lineWidth=o.sw;x.strokeStyle=o.sc||INK;x.strokeText(s,X,Y)}x.fillStyle=col;x.fillText(s,X,Y)}
+const laneX=t=>t.lane==='L'?[X0,4/3]:t.lane==='R'?[X0+560,4/3]:[540-96,192/LW];   // three lanes; the middle one runs between his eyes
+
+// 0 = relaxed, 1 = fully curled, negative = lifting in anticipation
+function curlAt(b,which,bigToe){let v=0;
+  for(const o of S.tiles){if(foot(o)!==which||(big(o)&&!bigToe))continue;
+    const d=b-o.b,hold=o.d||.1;
+    if(d<-.42||d>hold+.45)continue;
+    let k=d<-.16?-.16*Math.sin(Math.PI*cl((d+.42)/.26)):d<0?ss((d+.16)/.16):d<hold?1:1-back((d-hold)/.45);
+    if(o.d&&d>0&&d<hold)k=1+.05*Math.sin(d*26);
+    if(Math.abs(k)>Math.abs(v))v=k}
+  return v}
+
+const fly=b=>{const u=(b-60.25)/2.75;return u>0&&u<1?u:0};                       // finale: the hat leaves
+function gaze(b){let sx=0,sy=0,sw=.05;for(const o of S.tiles)for(const q of[o.b,o.b+S.beats]){const d=q-b,w=d>0?Math.exp(-2.2*d):Math.exp(5*d);
+  sw+=w;sx+=w*(o.lane==='L'?-1:o.lane==='R'?1:0);sy+=w*Math.min(1,.35+Math.max(0,d)*.5)}return[sx/sw,sy/sw]}
+function line(w,col,f){x.lineWidth=w;x.strokeStyle=col;x.lineCap='round';x.beginPath();f();x.stroke()}
+function out(w,col){x.lineWidth=w||18;x.strokeStyle=INK;x.stroke();x.fillStyle=col;x.fill()}
+function hat(X,Y,a,z){x.save();x.translate(X,Y);x.rotate(a);x.scale(z,z);x.lineJoin='round';
+  x.beginPath();x.moveTo(-212,0);x.bezierCurveTo(-226,-268,226,-268,212,0);x.closePath();out(18,HAT);
+  x.save();x.clip();x.fillStyle=INK;x.fillRect(-240,-62,480,62);x.fillStyle='#FFC928';x.fillRect(-240,-50,480,20);x.fillStyle='rgba(255,255,255,.3)';x.beginPath();x.ellipse(-110,-140,24,52,.5,0,7);x.fill();x.restore();
+  x.beginPath();x.moveTo(-292,-24);x.quadraticCurveTo(-270,42,0,44);x.quadraticCurveTo(270,42,292,-24);x.quadraticCurveTo(200,2,0,2);x.quadraticCurveTo(-200,2,-292,-24);x.closePath();out(18,HAT2);x.restore()}
+// tongue: first k of a curve from the mouth to its target
+function tongue(k,P){const[a,c,e]=P,at=q=>{const m=1-q;return[m*m*a[0]+2*m*q*c[0]+q*q*e[0],m*m*a[1]+2*m*q*c[1]+q*q*e[1]]};
+  const N=60,rad=i=>32+25*ss(i/N/.75),blob=(g,col)=>{x.fillStyle=col;for(let i=0;i<=N;i++){const p=at(k*i/N);x.beginPath();x.arc(p[0],p[1],rad(i)+g,0,7);x.fill()}};   // narrow root, wide tip
+  blob(16,INK);blob(0,'#D93F78');blob(-9,PINK);
+  x.save();x.lineCap='round';x.lineWidth=8;x.strokeStyle='#D93F78';x.beginPath();for(let i=0;i<=N*.86;i++)x.lineTo(...at(k*i/N));x.stroke();
+  const g=at(k*.95);x.fillStyle='rgba(255,255,255,.7)';x.beginPath();x.ellipse(g[0]-26,g[1]-12,9,17,.5,0,7);x.fill();
+  const z=x.createRadialGradient(a[0],a[1],10,a[0],a[1],62);z.addColorStop(0,'rgba(21,18,43,.75)');z.addColorStop(1,'rgba(21,18,43,0)');x.fillStyle=z;x.beginPath();x.arc(a[0],a[1],62,0,7);x.fill();x.restore()}
+const MOUTH=[540,1420],REACH={L:[[552,1424],[270,1520],[206,1268]],R:[[528,1424],[810,1520],[874,1268]],X:[MOUTH,[540,1350],[540,1286]]};
+function drawFace(b,lv){const K={L:curlAt(b,'L',true),R:curlAt(b,'R',true),X:curlAt(b,'X',true)},w=K.L>=K.R&&K.L>=K.X?'L':K.R>=K.X?'R':'X',u=fly(b);const whip=b>=60&&b<61.5,k=whip?1-ss((b-60.75)/.5):K[w];
+  const land=b>63?Math.exp(-(b-63)*6)*Math.sin((b-63)*20)*14:0,up=cl(K.X),side=cl(K.R)-cl(K.L),strain=b>56&&b<60?cl((b-56)/3)*up:0;
+  x.save();x.translate(Math.sin(b*47)*6*strain,land);x.lineJoin='round';
+  // suit, collar, bow tie
+  x.beginPath();x.moveTo(50,1990);x.bezierCurveTo(90,1790,280,1770,420,1700);x.lineTo(660,1700);x.bezierCurveTo(800,1770,990,1790,1030,1990);x.closePath();out(18,HAT2);
+  x.beginPath();x.moveTo(420,1690);x.lineTo(660,1690);x.lineTo(610,1990);x.lineTo(470,1990);x.closePath();out(14,'#fff');
+  x.beginPath();x.moveTo(420,1500);x.lineTo(420,1700);x.quadraticCurveTo(540,1800,660,1700);x.lineTo(660,1500);x.closePath();out(18,SHADE);
+  for(const e of[-1,1]){x.beginPath();x.moveTo(540,1792);x.lineTo(540+e*118,1738);x.quadraticCurveTo(540+e*136,1792,540+e*118,1850);x.closePath();out(14,'#FFC928')}x.beginPath();x.arc(540,1793,25,0,7);out(12,'#FFC928');
+  // ears, head
+  for(const e of[-1,1]){x.beginPath();x.ellipse(540+e*252,1150,44,72,0,0,7);out(18,SKIN);line(8,SHADE,()=>x.arc(540+e*256,1150,24,e>0?-1.3:1.9,e>0?1.3:4.4))}
+  x.beginPath();x.moveTo(296,1060);x.bezierCurveTo(300,760,780,760,784,1060);x.lineTo(782,1330);x.bezierCurveTo(780,1520,690,1640,540,1640);x.bezierCurveTo(390,1640,300,1520,298,1330);x.closePath();out(18,SKIN);
+  x.save();x.clip();x.fillStyle=SHADE;x.globalAlpha=.45;x.beginPath();x.moveTo(800,980);x.bezierCurveTo(700,1200,740,1480,560,1650);x.lineTo(900,1700);x.lineTo(900,980);x.fill();
+  if(strain){x.globalAlpha=.5*strain;x.fillStyle='#FF3B2F';x.fillRect(200,700,700,1000)}
+  x.globalAlpha=.6;x.fillStyle=LIGHT;x.beginPath();x.ellipse(440,890,70,24,-.3,0,7);x.fill();x.restore();
+  for(const e of[-1,1]){x.beginPath();x.moveTo(540+e*243,1010);x.lineTo(540+e*200,1010);x.quadraticCurveTo(540+e*222,1130,540+e*212,1220);x.lineTo(540+e*243,1240);x.closePath();out(12,HAIR)}
+  if(u)hat(540,846,.12,.3);                                               // of course there is a smaller hat
+  hat(540+Math.sin(u*Math.PI)*60,928-4*u*(1-u)*310,u*Math.PI*4,1);
+  // eyes follow the tiles, then cross when the tongue goes for the nose
+  const[gx,gy]=u?[.2,1]:gaze(b),wide=cl(Math.max(k,0)*.6+(u?1:0));
+  for(const e of[-1,1]){const cx=540+e*152,cy=1130,ry=44+20*wide;x.save();x.beginPath();x.ellipse(cx,cy,58,ry,0,0,7);out(14,'#fff');x.clip();
+    const px=(gx*24)*(1-up)-e*30*up,py=(-gy*24)*(1-up)+20*up;x.fillStyle=INK;x.beginPath();x.arc(cx+px,cy+py,25,0,7);x.fill();x.fillStyle='#fff';x.beginPath();x.arc(cx+px-8,cy+py-9,8,0,7);x.fill();
+    x.fillStyle=SHADE;x.fillRect(cx-70,cy-80,140,80-ry+ry*(.5-.5*wide));x.restore();
+    x.beginPath();x.ellipse(cx,cy-86-20*wide,54,15,e*(.12-.3*wide),0,7);out(12,HAIR)}
+  x.beginPath();x.arc(692,1132,80,0,7);x.lineWidth=20;x.strokeStyle=INK;x.stroke();x.lineWidth=9;x.strokeStyle='#FFC928';x.stroke();x.fillStyle='rgba(216,243,255,.28)';x.fill();
+  line(6,'#FFC928',()=>{x.moveTo(766,1165);x.bezierCurveTo(850,1330,800,1560,740,1760)});
+  // mouth opens for the tongue
+  const o=cl(k*3);x.beginPath();x.ellipse(540+side*14,1428,70+34*o,9+53*o,0,0,7);x.fillStyle=INK;x.fill();
+  if(k>.04&&w==='X')tongue(Math.min(k,1.05),REACH.X);
+  // nose, squashed up when touched
+  x.save();x.translate(0,-10*up);x.beginPath();x.moveTo(512,1160);x.bezierCurveTo(500,1215,446,1240,474,1276);x.bezierCurveTo(500,1300,580,1300,606,1276);x.bezierCurveTo(634,1240,580,1215,568,1160);x.lineWidth=13;x.strokeStyle=INK;x.lineCap='round';x.stroke();x.fillStyle=SKIN;x.fill();x.fillStyle=LIGHT;x.globalAlpha=.7;x.beginPath();x.ellipse(526,1240,13,20,.3,0,7);x.fill();x.restore();
+  // moustache parts to let it through
+  for(const e of[-1,1]){const lift=up*.34+cl(e*side)*.3+Math.sin(b*Math.PI)*.025;x.save();x.translate(540+e*(10+46*up),1338);x.rotate(-e*lift);x.scale(e,1);
+    x.beginPath();x.moveTo(0,-18);x.bezierCurveTo(60,-44,120,20,190,-4);x.bezierCurveTo(226,-18,222,-62,190,-56);x.bezierCurveTo(262,-92,282,14,206,44);x.bezierCurveTo(130,72,40,64,0,30);x.closePath();out(14,HAIR);line(6,HAIR2,()=>{x.moveTo(30,8);x.quadraticCurveTo(100,42,180,24)});x.restore()}
+  if(whip){const q=ss((b-60)/.25);if(k>.04)tongue(k,[REACH.L[0],[270-190*q,1520-60*q],[206+50*q,1268-300*q]])}   // finale: up and under the brim
+  else if(k>.04&&w!=='X')tongue(Math.min(k,1.05),REACH[w]);
+  if(lv===4&&!u)for(const e of[-1,1]){const q=(b*.5+(e>0?.5:0))%1,X=540+e*222,Y=1230+q*260;x.globalAlpha=1-q;x.beginPath();x.moveTo(X,Y-32);x.quadraticCurveTo(X+28,Y+8,X,Y+18);x.quadraticCurveTo(X-28,Y+8,X,Y-32);out(12,'#8FE3FF');x.globalAlpha=1}
+  x.restore()}
+
+function tileBody(t,b,o){const[lx,n]=laneX(t),pad=9,w=n*LW-pad*2,h=t.d?t.d*PX:104;
+  const bot=HIT-(t.b-b)*PX;if(b>t.b+(t.d||0))return;           // consumed
+  const y=bot-h;if(y>HIT||bot<TOP)return;
+  const col=COL[foot(t)],X=lx+pad;
+  x.save();x.beginPath();x.rect(X0,TOP,4*LW,HIT+14-TOP);x.clip();
+  rr(X,y,w,h,18);x.fillStyle=INK;x.fill();                      // black tile, coloured inside
+  rr(X+8,y+8,w-16,h-22,12);x.fillStyle=col;x.fill();
+  x.fillStyle='rgba(255,255,255,.28)';rr(X+18,y+16,w-36,9,5);x.fill();
+  const lab=t.d?'HOLD':big(t)?'BIG':t.lane==='X'?t.b>43?'NOSE':'UP':foot(t)==='L'?'LEFT':'RIGHT';
+  const ly=t.d?Math.min(bot-52,HIT-52):y+h/2-1;
+  if(!t.d||bot-h<HIT-100)text(lab,t.lane==='L'?X+92:t.lane==='R'?X+w-92:X+w/2,ly,t.lane==='X'?36:33,'#fff');
+  if(t.d&&b>t.b){x.globalAlpha=.35+.25*Math.sin(b*40);x.fillStyle='#fff';x.fillRect(X+8,HIT-26,w-16,40);x.globalAlpha=1}
+  x.restore()}
+
+function flash(t,b){const d=(b-t.b)*B;if(d<0||d>.16)return;const[lx,n]=laneX(t),w=n*LW,col=COL[foot(t)],f=1-d/.16;
+  if(f>0){x.save();x.globalAlpha=f*.55;const g=x.createLinearGradient(0,TOP,0,HIT);g.addColorStop(0,col+'00');g.addColorStop(1,col);x.fillStyle=g;x.fillRect(lx,TOP,w,HIT-TOP);x.restore()}}
+
+function burst(t,b,i){const d=(b-t.b)*B;if(d<0||d>.6)return;const[lx,n]=laneX(t),w=n*LW,cx=lx+w/2,col=COL[foot(t)];
+  const m=big(t)?9:14;for(let k=0;k<m;k++){const s=i*31+k,a=-Math.PI*(.12+.76*rnd(s)),v=520+700*rnd(s+.3),px=cx+(rnd(s+.7)-.5)*w*.8+Math.cos(a)*v*d,py=HIT-10+Math.sin(a)*v*d+1500*d*d,z=(16+24*rnd(s+.9))*(1-d/.6);
+    x.save();x.translate(px,py);x.rotate(rnd(s+.1)*6+d*9*(rnd(s+.2)-.5)*2);x.fillStyle=INK;x.fillRect(-z/2-5,-z/2-5,z+10,z+10);x.fillStyle=k%4?col:'#fff';x.fillRect(-z/2,-z/2,z,z);x.restore()}}
+
+function sparks(t,b,i){if(!t.d||b<t.b||b>t.b+t.d)return;const[lx,n]=laneX(t),q=(b-t.b)*B*14,col=COL[foot(t)];
+  for(let k=0;k<7;k++){const e=q-k;if(e<0)break;const id=Math.floor(q)-k,life=(q-Math.floor(q)+k)/7,s=i*77+id,px=lx+n*LW*rnd(s),z=26*(1-life);
+    x.fillStyle=INK;x.fillRect(px-z/2-4,HIT-20-life*170-z/2-4,z+8,z+8);x.fillStyle=id%2?col:'#fff';x.fillRect(px-z/2,HIT-20-life*170-z/2,z,z)}}
+
+const HEAD=[null,['SIDE TO SIDE.','stick it out when it lands'],['NOW UP TOO.','black tile = tongue up'],['HOLD IT.','keep it out there'],['TOUCH YOUR NOSE.','with your tongue. no hands']];
+function header(lv,b,start){const ink=lv===4?PAPER:INK,e=(b-start),dy=(1-back(e/.55))*50,a=cl(e/.2);
+  x.save();x.globalAlpha=a;x.translate(0,dy);
+  if(lv===0){text('USE YOUR',540,168,88,ink);text('TONGUE',540,266,112,ink);text('for this rhythm game',540,366,50,ink,{f:'Arch',w:800})}
+  else{const[h,s]=HEAD[lv];
+    if(lv===4&&b>58){text('DID YOU REACH',540,220,80,ink);text('YOUR NOSE?',540,330,96,'#53C7FA')}
+    else{text(h,540,262,lv===4?72:92,ink);text(s,540,362,50,ink,{f:'Arch',w:800});
+      for(let i=1;i<5;i++){x.beginPath();x.arc(540+(i-2.5)*46,172,13,0,7);x.lineWidth=6;x.strokeStyle=ink;x.stroke();if(i<=lv){x.fillStyle=ink;x.fill()}}}}
+  x.restore()}
+
+function draw(t){const N=S.beats,b=((t/B)%N+N)%N;
+  let li=0;S.levels.forEach((l,i)=>{if(b>=l.b)li=i});const L=S.levels[li],lv=L.n,prev=li?S.levels[li-1].n:0;
+  // background floods outward from the tongue
+  const w=(b-L.b)/1.1;x.fillStyle=BG[prev];x.fillRect(0,0,1080,1920);
+  if(li){x.fillStyle=BG[lv];x.beginPath();x.arc(540,HIT,ss(w)*1500,0,7);x.fill()}else{x.fillStyle=BG[lv];x.fillRect(0,0,1080,1920)}
+  // board
+  const lit=lv===4;x.fillStyle=INK;rr(X0-14+10,TOP-14+14,4*LW+28,1700,30);x.fill();
+  rr(X0-14,TOP-14,4*LW+28,1700,30);x.fillStyle=lit?PAPER:INK;x.fill();
+  x.save();rr(X0,TOP,4*LW,1700,18);x.clip();x.fillStyle=PAPER;x.fillRect(X0,TOP,4*LW,1700);
+  // beat lines scroll with the tiles
+  for(let q=Math.ceil(b);q<b+5;q++){const y=HIT-(q-b)*PX;x.fillStyle=q%4?'#EFE8D8':'#D8CFBC';x.fillRect(X0,y-3,4*LW,q%4?4:8)}
+  x.fillStyle='#E4DCCA';x.fillStyle=INK;x.fillRect(X0+277,TOP,6,1700);x.fillRect(X0+557,TOP,6,1700);
+  x.restore();
+  const tl=S.tiles;
+  // combo, ghosted behind the tiles
+  let combo=0,last=-9;if(b<62.6)for(const o of tl)if(o.b<=b){combo++;last=o.b}
+  if(combo>2){const p=1+.16*Math.exp(-(b-last)*7);x.save();x.translate(540,720);x.scale(p,p);x.globalAlpha=.13;text(combo,0,0,330,INK);x.restore()}
+  // hit line
+  x.fillStyle=INK;x.fillRect(X0,HIT-5,4*LW,10);
+  const vis=[...tl,...tl.filter(o=>o.b<6).map(o=>({...o,b:o.b+N}))];  // next loop's tiles, so the end joins the start
+  // connector between simultaneous tiles
+  vis.forEach((o,i)=>{const n=vis[i+1];if(n&&n.b===o.b&&b<o.b){const y=HIT-(o.b-b)*PX-54;if(y>TOP+20){x.fillStyle=INK;x.fillRect(X0+2*LW-40,y-16,80,32)}}});
+  tl.forEach(o=>flash(o,b));
+  vis.filter(o=>o.lane!=='X').forEach(o=>tileBody(o,b));drawFace(b,lv);vis.filter(o=>o.lane==='X').forEach(o=>tileBody(o,b));
+  tl.forEach((o,i)=>{sparks(o,b,i);burst(o,b,i)});
+  // header
+  if(b>58&&b<62.6)header(4,b,58);else header(lv,b,li?L.b+.15:-9);
+}
+async function init(song){S=song;B=60/S.bpm;await Promise.all([document.fonts.load('80px Dela'),document.fonts.load('800 40px Arch')]);return S.beats*B}
+if(location.hash!=='#render')fetch('song.json').then(r=>r.json()).then(init).then(()=>{const a=()=>{draw(performance.now()/1000);requestAnimationFrame(a)};a()});
+</script>
