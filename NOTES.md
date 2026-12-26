@@ -2,6 +2,8 @@
 
 Newest first. One dated line each: what was learned or decided, and why.
 
+- 2026-12-26: When a video shows a counter beside narration, hold the number still on the exact spoken word and ramp quickly in between. Slow ramps make the screen disagree with the voice, and only a frame-by-frame look at the finished file shows it.
+- 2026-12-26: Natural Earth's 10m Vatican polygon is about 50 times too small. Use an OpenStreetMap boundary for microstates.
 - 2026-12-25: Cloud containers block WebSockets, so `edge-tts` can't run there. Kokoro (Apache-2.0, ONNX from Hugging Face) works offline and gives word timings; keep espeak-ng's data on a short path or it reports "not installed".
 - 2026-12-25: `yt-dlp` flat extraction returned no view counts for channel Shorts tabs. Parse them from the page's `ytInitialData` instead, and never trust a table of zeros.
 - 2026-12-25: Before picking a video topic, search it. The obvious ideas already had ten-plus near-identical uploads with tiny view counts; computing something original is harder to copy.
