@@ -13,7 +13,8 @@ def run(n):
     y=np.frombuffer(sp.check_output(['ffmpeg','-v','error','-i',f,'-map','0:a','-f','f32le','-ac','2','-ar','48000','-']),np.float32).reshape(-1,2); sr=48000
     def en(t,fq,w=.06):
         i=int(max(0,t)*sr); z=y[i:i+int(w*sr)]; h=np.hanning(len(z))[:,None]; k=np.exp(-2j*np.pi*fq*np.arange(len(z))/sr)[:,None]; return np.abs((z*h*k).sum(0)).max()/h.sum()
-    r=np.array([20*np.log10((en(t['b']*B+.005,440*2**((t['m']-69)/12))+1e-7)/(en(t['b']*B-.07,440*2**((t['m']-69)/12))+1e-7)) for t in T])
+    U=12 if n=='jaw' else 0                                             # jaw's xylophone sounds an octave above the chart
+    r=np.array([20*np.log10((en(t['b']*B+.005,440*2**((t['m']+U-69)/12))+1e-7)/(en(t['b']*B-.07,440*2**((t['m']+U-69)/12))+1e-7)) for t in T])
     dv,da=float(v['duration']),float(a['duration'])
     ok=not bad and not err and abs(I+14)<1 and pk<=-.3 and abs(dv-64*B)<.05 and abs(da-dv)<.1 and v['width']==1080 and v['height']==1920 and np.median(r)>5
     return f"{'OK ' if ok else 'BAD'} {n:10s} {len(T):3d} tiles {dv:.2f}s/{da:.2f}s {v['r_frame_rate']} {I} LUFS peak {pk} | hit rise median {np.median(r):.0f} dB, weak {(r<3).sum()} | overlaps {bad[:3]} {err[:80]}"
