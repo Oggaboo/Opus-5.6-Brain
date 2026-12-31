@@ -62,7 +62,7 @@ def sequence(pre,l1,l2,l3,l4,keys={}):
     return T
 LV=lambda b:1 if b<12 else 2 if b<28 else 3 if b<44 else 4
 def build(out,c):
-    bpm=c['bpm']; B=60/bpm; N=int(round(64*B*SR)); sw=c.get('swing',0)
+    bpm=c['bpm']; B=60/bpm; END=c.get('end',60); LEN=END+4; NB=(END-4)//4; LV_=c.get('lv',LV); N=int(round(LEN*B*SR)); sw=c.get('swing',0)
     T=[dict(t) for t in c.get('tiles',[])]; chords=c['chords']; rank=c['rank']; motif=c.get('motif',(0,2,1,2))
     for lane,row in c.get('rows',{}).items():
         s=row.replace(' ','').replace('|',''); assert len(s)==116,(lane,len(s))
@@ -71,16 +71,16 @@ def build(out,c):
             n=1
             while i+n<len(s) and s[i+n]=='-': n+=1
             T.append(dict(b=2+i/2,lane=lane,k=ch,d=n/2-.25 if n>1 else 0))
-    T+=[dict(b=60,lane=l,k=k,d=0) for l,k in c['final']]
+    T+=[dict(b=END,lane=l,k=k,d=0) for l,k in c['final']]
     T.sort(key=lambda t:(t['b'],rank[t['lane']]))
     cnt={}
     for t in T:
-        r,ms=chords[min(13,max(0,int((t['b']-4)//4)))] if t['b']<60 else c['home']
+        r,ms=chords[min(NB-1,max(0,int((t['b']-4)//4)))] if t['b']<END else c['home']
         pool=sorted(m for m in range(c.get('lo',64),c.get('lo',64)+22) if m%12 in {x%12 for x in ms})
         k=cnt[t['lane']]=cnt.get(t['lane'],-1)+1
         t['m']=pool[min(len(pool)-1,int(round(rank[t['lane']]*(len(pool)-3)))+motif[k%len(motif)])]
     lv=[dict(b=b,n=n) for b,n in ((0,0),(3.6,1),(11.6,2),(27.6,3),(43.6,4),(62.6,0))]
-    json.dump(dict(bpm=bpm,beats=64,tiles=T,levels=lv),open(out+'/song.json','w'))
+    json.dump(dict(bpm=bpm,beats=LEN,tiles=T,levels=lv),open(out+'/song.json','w'))
     bus={k:np.zeros((2,N)) for k in ('drum','music','lead','send')}; kicks=[]
     def put(name,x,beat,g=1,pan=0,send=0):
         i=int(round(beat*B*SR)); idx=(i+np.arange(len(x)))%N; a=(pan+1)*np.pi/4
@@ -89,14 +89,14 @@ def build(out,c):
             if send: np.add.at(bus['send'][ch],idx,x*g*w*send)
     st=lambda s:s/4+(sw/4 if s%4==2 else sw/6 if s%4==3 else 0)
     cache={k:f() for k,(f,_,_) in c['kit'].items()}
-    for bar in range(14):
-        b0=4+bar*4; l=LV(b0); r,ms=chords[bar]
+    for bar in range(NB):
+        b0=4+bar*4; l=LV_(b0); r,ms=chords[bar]
         for k,(f,g,pan) in c['kit'].items():
             pat=c['drums'][l].get(k,''); pat=(pat*2)[:16] if len(pat)==8 else pat
             for s,ch in enumerate(pat):
                 if ch!='.': put('drum',cache[k],b0+st(s),g*(1 if ch=='x' else .5),pan,.15 if k in 'sc' else 0); 
                 if ch=='x' and k=='k': kicks.append(b0+st(s))
-        if b0+4 in (12,28,44,60):
+        if b0+4 in c.get('fills',(12,28,44,60)):
             for s in range(4): put('drum',cache.get('s',cache.get('c')),b0+3+s/4,.2+.12*s,0,.2)
             t=tt(B); put('music',noise(t,'band',(2500,9000))*(t/t[-1])**2,b0+3,.13,0,.3)
         for s,ch in enumerate(c['bass'][l]):
@@ -107,10 +107,10 @@ def build(out,c):
         if l in c.get('pads',(3,)):
             for m in ms: put('music',pad(m,4*B),b0,.06,.1,.4)
     r,ms=c['home']
-    put('drum',cache['k'],60,1); kicks.append(60); put('drum',crash(),60,.2,0,.3)
-    for m in ms: put('music',c['compfn'](m,1.),60,.2,0,.5); put('music',pad(m,3*B),0,.05,0,.3)
-    put('music',c.get('bassfn',bass)(r,1.),60,.6); [put('music',c.get('bassfn',bass)(r,.2),s,.45) for s in (0,1,2,3,3.5)]
-    for b in (4,12,28,44): put('music',crash(),b,.12,0,.3)
+    put('drum',cache['k'],END,1); kicks.append(END); put('drum',crash(),END,.2,0,.3)
+    for m in ms: put('music',c['compfn'](m,1.),END,.2,0,.5); put('music',pad(m,3*B),0,.05,0,.3)
+    put('music',c.get('bassfn',bass)(r,1.),END,.6); [put('music',c.get('bassfn',bass)(r,.2),s,.45) for s in (0,1,2,3,3.5)]
+    for b in c.get('hits',(4,12,28,44)): put('music',crash(),b,.12,0,.3)
     for t in T:
         p=(rank[t['lane']]-.5)*.9; f=c['lead'].get(t['k'],c['lead'].get(t['lane'],c['lead'].get('*')))
         put('lead',f(t['m'],t['d']*B if t['d'] else .3),t['b'],c.get('lg',.42),p,.3)
